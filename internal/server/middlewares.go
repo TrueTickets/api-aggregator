@@ -107,11 +107,10 @@ func (rw *responseWriter) Write(data []byte) (int, error) {
 // gzipResponseWriter wraps http.ResponseWriter to provide gzip compression
 type gzipResponseWriter struct {
 	http.ResponseWriter
-	writer      *gzip.Writer
-	minSize     int
-	buf         bytes.Buffer
-	statusCode  int
-	headersDone bool
+	writer     *gzip.Writer
+	minSize    int
+	buf        bytes.Buffer
+	statusCode int
 }
 
 // WriteHeader captures the status code and delays header writing
@@ -139,7 +138,6 @@ func (gzw *gzipResponseWriter) Write(data []byte) (int, error) {
 		if gzw.statusCode != 0 {
 			gzw.ResponseWriter.WriteHeader(gzw.statusCode)
 		}
-		gzw.headersDone = true
 
 		// Write buffered data to gzip writer
 		if _, err := gzw.writer.Write(gzw.buf.Bytes()); err != nil {
@@ -160,25 +158,19 @@ func (gzw *gzipResponseWriter) Write(data []byte) (int, error) {
 	return n, nil
 }
 
-// Close flushes any remaining data
+// Close flushes any remaining data.
+// If compression never started, it sends the deferred status code, even with no body.
 func (gzw *gzipResponseWriter) Close() error {
-	// If we have buffered data but haven't started compression
-	if gzw.buf.Len() > 0 && gzw.writer == nil {
-		// Write headers if not done
-		if !gzw.headersDone {
-			if gzw.statusCode != 0 {
-				gzw.ResponseWriter.WriteHeader(gzw.statusCode)
-			}
-		}
-		// Write uncompressed data
-		_, err := gzw.ResponseWriter.Write(gzw.buf.Bytes())
-		return err
-	}
-
-	// If gzip writer exists, close it
 	if gzw.writer != nil {
 		return gzw.writer.Close()
 	}
 
-	return nil
+	if gzw.statusCode != 0 {
+		gzw.ResponseWriter.WriteHeader(gzw.statusCode)
+	}
+	if gzw.buf.Len() == 0 {
+		return nil
+	}
+	_, err := gzw.ResponseWriter.Write(gzw.buf.Bytes())
+	return err
 }
