@@ -506,6 +506,7 @@ func TestServer_StatusCodePreservation(t *testing.T) {
 		name               string
 		backendStatusCode  int
 		backendBody        string
+		acceptEncoding     string
 		expectedStatusCode int
 		expectBody         bool
 	}{
@@ -530,6 +531,14 @@ func TestServer_StatusCodePreservation(t *testing.T) {
 			expectedStatusCode: http.StatusNoContent,
 			expectBody:         false,
 		},
+		{
+			name:               "backend returns 204 No Content to gzip client",
+			backendStatusCode:  http.StatusNoContent,
+			backendBody:        "",
+			acceptEncoding:     "gzip",
+			expectedStatusCode: http.StatusNoContent,
+			expectBody:         false,
+		},
 	}
 
 	for _, tt := range tests {
@@ -550,11 +559,15 @@ func TestServer_StatusCodePreservation(t *testing.T) {
 			server := createTestServer(cfg)
 
 			req := httptest.NewRequest(http.MethodGet, "/test", http.NoBody)
+			if tt.acceptEncoding != "" {
+				req.Header.Set("Accept-Encoding", tt.acceptEncoding)
+			}
 			w := httptest.NewRecorder()
 
 			server.ServeHTTP(w, req)
 
 			assert.Equal(t, tt.expectedStatusCode, w.Code)
+			assert.NotEmpty(t, w.Header().Get("X-API-Aggregation-Completed"))
 			if tt.expectBody {
 				assert.NotEmpty(t, w.Body.String())
 			} else {
